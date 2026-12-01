@@ -1,0 +1,314 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Prepare web files
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Bundle offline OCR (Tesseract + languages)
+        run: |
+          mkdir -p www/tess
+          cp node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js www/tess/
+          cp node_modules/tesseract.js-core/tesseract-core*.js www/tess/
+          for L in rus ukr eng; do curl -fL --retry 3 -o www/tess/$L.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/$L.traineddata; done
+          ls -la www/tess
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Set app version
+        run: |
+          G=android/app/build.gradle
+          sed -i "s/versionCode [0-9]\+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" $G
+
+      - name: Add home screen widget
+        run: |
+          R=android/app/src/main/res
+          D=android/app/src/main/java/com/raspisanie/app
+          mkdir -p $R/layout $R/xml $R/drawable
+          cat > $R/drawable/w_bg.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient android:startColor="#B07C34" android:endColor="#6A4520" android:angle="315" />
+              <stroke android:width="1.5dp" android:color="#D9A857" />
+              <corners android:radius="26dp" />
+          </shape>
+          XML
+          cat > $R/drawable/w_panel.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#28888888" />
+              <corners android:radius="20dp" />
+          </shape>
+          XML
+          cat > $R/drawable/w_chip.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#30888888" />
+              <corners android:radius="99dp" />
+          </shape>
+          XML
+          cat > $R/layout/widget_next.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+              <ImageView android:id="@+id/w_bgimg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
+              <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+                  android:orientation="horizontal" android:padding="12dp">
+                  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+                      android:layout_weight="1.15" android:orientation="vertical" android:gravity="center_vertical">
+                      <TextView android:id="@+id/w_l1" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                          android:text="Следующий урок" android:textSize="11sp" android:textStyle="bold" />
+                      <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                          android:maxLines="1" android:ellipsize="end" android:textSize="19sp" android:textStyle="bold" />
+                      <TextView android:id="@+id/w_room" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                          android:background="@drawable/w_chip" android:paddingLeft="9dp" android:paddingRight="9dp"
+                          android:paddingTop="1dp" android:paddingBottom="1dp" android:maxLines="1" android:textSize="11sp" />
+                      <TextView android:id="@+id/w_time" android:layout_width="match_parent" android:layout_height="wrap_content"
+                          android:layout_marginTop="6dp" android:maxLines="1" android:textSize="26sp" android:textStyle="bold" />
+                      <TextView android:id="@+id/w_when" android:layout_width="match_parent" android:layout_height="wrap_content"
+                          android:maxLines="1" android:textSize="14sp" android:textStyle="bold" />
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+                      android:layout_weight="0.85" android:layout_marginLeft="10dp" android:orientation="vertical"
+                      android:padding="10dp" android:background="@drawable/w_panel">
+                      <TextView android:id="@+id/w_l2" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                          android:text="Дальше" android:textSize="11sp" android:textStyle="bold" />
+                      <TextView android:id="@+id/w_more" android:layout_width="match_parent" android:layout_height="wrap_content"
+                          android:layout_marginTop="3dp" android:maxLines="8" android:ellipsize="end" android:textSize="12sp" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          XML
+          cat > $R/xml/widget_next_info.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="250dp" android:minHeight="110dp"
+              android:minResizeWidth="200dp" android:minResizeHeight="90dp"
+              android:targetCellWidth="4" android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/widget_next"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          XML
+          cat > $D/NextWidget.java <<'JAVA'
+          package com.raspisanie.app;
+
+          import android.app.PendingIntent;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.graphics.Bitmap;
+          import android.graphics.Canvas;
+          import android.graphics.Color;
+          import android.graphics.LinearGradient;
+          import android.graphics.Paint;
+          import android.graphics.RectF;
+          import android.graphics.Shader;
+          import android.os.Bundle;
+          import android.widget.RemoteViews;
+          import java.util.ArrayList;
+          import java.util.Calendar;
+          import java.util.Collections;
+          import java.util.List;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          public class NextWidget extends AppWidgetProvider {
+              static final String[] WHEN = {"в воскресенье", "в понедельник", "во вторник", "в среду", "в четверг", "в пятницу", "в субботу"};
+
+              static long monday(Calendar c) {
+                  Calendar x = (Calendar) c.clone();
+                  x.set(Calendar.HOUR_OF_DAY, 0); x.set(Calendar.MINUTE, 0); x.set(Calendar.SECOND, 0); x.set(Calendar.MILLISECOND, 0);
+                  x.add(Calendar.DAY_OF_MONTH, -((x.get(Calendar.DAY_OF_WEEK) + 5) % 7));
+                  return x.getTimeInMillis();
+              }
+              static int mins(String t) { String[] p = t.split(":"); return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]); }
+              static String fmt(String t) { return t.startsWith("0") ? t.substring(1) : t; }
+
+              static void render(Context c) {
+                  AppWidgetManager m = AppWidgetManager.getInstance(c);
+                  int[] ids = m.getAppWidgetIds(new ComponentName(c, NextWidget.class));
+                  if (ids == null || ids.length == 0) return;
+                  String ac = "#7c5cff", ws = "gold"; int wo = 100; boolean gr = true; int[] gcs = null;
+                  String title = "Пока пусто", room = "", time = "", when = "Откройте приложение", more = "";
+                  try {
+                      JSONObject o = new JSONObject(c.getSharedPreferences("rasp", 0).getString("data", "{}"));
+                      JSONArray ev = o.optJSONArray("ev");
+                      ac = o.optString("ac", ac); ws = o.optString("ws", ws); wo = o.optInt("wo", 100); gr = o.optBoolean("gr", true);
+                      JSONArray ga = o.optJSONArray("gc");
+                      if (ga != null && ga.length() >= 2) { gcs = new int[ga.length()]; for (int k = 0; k < ga.length(); k++) gcs[k] = Color.parseColor(ga.getString(k)); }
+                      if (ev != null && ev.length() > 0) {
+                          long am = o.optLong("am"); int aw = o.optInt("aw", 1);
+                          Calendar now = Calendar.getInstance();
+                          int nm = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+                          List<String[]> found = new ArrayList<>();
+                          for (int d = 0; d < 28 && found.size() < 4; d++) {
+                              Calendar day = (Calendar) now.clone();
+                              day.add(Calendar.DAY_OF_MONTH, d);
+                              int dow = day.get(Calendar.DAY_OF_WEEK) - 1;
+                              long n = Math.round((monday(day) - am) / 604800000.0);
+                              int wk = (int) ((((aw - 1 + n) % 4) + 4) % 4) + 1;
+                              List<JSONObject> list = new ArrayList<>();
+                              for (int i = 0; i < ev.length(); i++) {
+                                  JSONObject e = ev.getJSONObject(i);
+                                  if (e.getInt("day") == dow && (e.getInt("week") == 0 || e.getInt("week") == wk)) list.add(e);
+                              }
+                              Collections.sort(list, (a, b) -> a.optString("start").compareTo(b.optString("start")));
+                              for (JSONObject e : list) {
+                                  if (d == 0 && mins(e.getString("start")) <= nm) continue;
+                                  String w = d == 0 ? "Сегодня" : d == 1 ? "Завтра" : WHEN[dow].substring(0, 1).toUpperCase() + WHEN[dow].substring(1);
+                                  found.add(new String[]{e.getString("title"), e.optString("room"), fmt(e.getString("start")) + " – " + fmt(e.getString("end")), w, fmt(e.getString("start"))});
+                              }
+                          }
+                          if (!found.isEmpty()) {
+                              String[] f = found.get(0);
+                              title = f[0]; room = f[1]; time = f[2]; when = f[3];
+                              StringBuilder sb = new StringBuilder();
+                              for (int i = 1; i < found.size(); i++) {
+                                  String[] g = found.get(i);
+                                  if (sb.length() > 0) sb.append("\n");
+                                  sb.append(g[0]).append("\n").append(g[4]);
+                                  if (!g[1].isEmpty()) sb.append(" · ").append(g[1]);
+                              }
+                              more = sb.toString();
+                          }
+                      }
+                  } catch (Exception e) { }
+                  Intent i = new Intent(c, MainActivity.class);
+                  i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                  PendingIntent pi = PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                  int c1, c2;
+                  if (ws.equals("graphite")) { c1 = 0xFF3B3B49; c2 = 0xFF16161D; }
+                  else if (ws.equals("light")) { c1 = 0xFFFFFFFF; c2 = 0xFFE8E4F6; }
+                  else if (ws.equals("gold")) { c1 = 0xFFB07C34; c2 = 0xFF6A4520; }
+                  else {
+                      float[] hv = new float[3];
+                      Color.colorToHSV(Color.parseColor(ac), hv);
+                      hv[2] = Math.min(1f, hv[2] * .95f); c1 = Color.HSVToColor(hv);
+                      hv[0] = (hv[0] + 30) % 360; hv[2] *= .5f; c2 = Color.HSVToColor(hv);
+                  }
+                  int[] cols = (gcs != null && ws.equals("accent")) ? gcs : new int[]{c1, c2};
+                  if (!gr) cols = new int[]{cols[0], cols[0]};
+                  double lsum = 0;
+                  for (int cc : cols) lsum += androidx.core.graphics.ColorUtils.calculateLuminance(cc);
+                  boolean light = lsum / cols.length > 0.45;
+                  int main = light ? 0xFF1B1830 : 0xFFFFFFFF, sec = light ? 0xAA1B1830 : 0xBBFFFFFF;
+                  int ac0 = Color.parseColor(ac);
+                  int whenC = light ? (androidx.core.graphics.ColorUtils.calculateLuminance(ac0) > 0.55 ? androidx.core.graphics.ColorUtils.blendARGB(ac0, 0xFF000000, 0.68f) : ac0) : androidx.core.graphics.ColorUtils.blendARGB(ac0, 0xFFFFFFFF, 0.55f);
+                  float d = c.getResources().getDisplayMetrics().density;
+                  for (int id : ids) {
+                      Bundle op = m.getAppWidgetOptions(id);
+                      int w = Math.max(200, (int) (op.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) * d));
+                      int h = Math.max(100, (int) (op.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) * d));
+                      Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                      Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+                      pt.setShader(new LinearGradient(0, 0, w, h, cols, null, Shader.TileMode.CLAMP));
+                      pt.setAlpha(Math.max(40, Math.min(100, wo)) * 255 / 100);
+                      new Canvas(bm).drawRoundRect(new RectF(0, 0, w, h), 26 * d, 26 * d, pt);
+                      RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_next);
+                      v.setImageViewBitmap(R.id.w_bgimg, bm);
+                      v.setTextColor(R.id.w_l1, sec); v.setTextColor(R.id.w_l2, sec); v.setTextColor(R.id.w_title, main);
+                      v.setTextColor(R.id.w_room, main); v.setTextColor(R.id.w_time, main); v.setTextColor(R.id.w_when, whenC); v.setTextColor(R.id.w_more, main);
+                      v.setTextViewText(R.id.w_title, title);
+                      v.setTextViewText(R.id.w_room, room);
+                      v.setViewVisibility(R.id.w_room, room.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+                      v.setTextViewText(R.id.w_time, time);
+                      v.setTextViewText(R.id.w_when, when);
+                      v.setTextViewText(R.id.w_more, more);
+                      v.setOnClickPendingIntent(R.id.widget_root, pi);
+                      m.updateAppWidget(id, v);
+                  }
+              }
+              @Override
+              public void onUpdate(Context c, AppWidgetManager m, int[] ids) { render(c); }
+              @Override
+              public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { render(c); }
+          }
+          JAVA
+          cat > $D/WidgetPlugin.java <<'JAVA'
+          package com.raspisanie.app;
+
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "AppWidget")
+          public class WidgetPlugin extends Plugin {
+              @PluginMethod
+              public void update(PluginCall call) {
+                  getContext().getSharedPreferences("rasp", 0).edit().putString("data", call.getString("data", "{}")).apply();
+                  NextWidget.render(getContext());
+                  call.resolve(new JSObject());
+              }
+          }
+          JAVA
+          cat > $D/MainActivity.java <<'JAVA'
+          package com.raspisanie.app;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(WidgetPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          JAVA
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          rec = ('\n <receiver android:name=".NextWidget" android:exported="true" android:label="Следующий урок">\n'
+                 ' <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>\n'
+                 ' <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next_info" />\n'
+                 ' </receiver>')
+          assert s.count('</application>') == 1
+          open(p, 'w', encoding='utf-8').write(s.replace('</application>', rec + '\n </application>'))
+          PY
+
+      - name: Sync web files
+        run: npx cap sync android
+
+      - name: Keep the same signing key (optional, if debug.keystore is in the repo)
+        run: |
+          if [ -f debug.keystore ]; then mkdir -p ~/.android; cp debug.keystore ~/.android/debug.keystore; fi
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raspisanie-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk 
