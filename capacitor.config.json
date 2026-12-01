@@ -1,0 +1,6 @@
+{
+  "appId": "com.raspisanie.app",
+  "appName": "Расписание",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0f0e14" }
+}
