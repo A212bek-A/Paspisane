@@ -44,16 +44,15 @@ jobs:
           G=android/app/build.gradle
           sed -i "s/versionCode [0-9]\+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" $G
 
-      - name: Add home screen widget
+      - name: Add home screen widget, icon and animation
         run: |
           R=android/app/src/main/res
           D=android/app/src/main/java/com/raspisanie/app
-          mkdir -p $R/layout $R/xml $R/drawable
+          mkdir -p $R/layout $R/xml $R/drawable $R/anim $R/mipmap-anydpi-v26
           cat > $R/drawable/w_bg.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <gradient android:startColor="#B07C34" android:endColor="#6A4520" android:angle="315" />
-              <stroke android:width="1.5dp" android:color="#D9A857" />
               <corners android:radius="26dp" />
           </shape>
           XML
@@ -71,6 +70,49 @@ jobs:
               <corners android:radius="99dp" />
           </shape>
           XML
+          cat > $R/anim/w_in.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <set xmlns:android="http://schemas.android.com/apk/res/android" android:interpolator="@android:anim/decelerate_interpolator">
+              <translate android:fromYDelta="35%" android:toYDelta="0%" android:duration="480" />
+              <alpha android:fromAlpha="0.0" android:toAlpha="1.0" android:duration="480" />
+          </set>
+          XML
+          cat > $R/anim/w_out.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <set xmlns:android="http://schemas.android.com/apk/res/android" android:interpolator="@android:anim/accelerate_interpolator">
+              <translate android:fromYDelta="0%" android:toYDelta="-35%" android:duration="380" />
+              <alpha android:fromAlpha="1.0" android:toAlpha="0.0" android:duration="380" />
+          </set>
+          XML
+          cat > $R/layout/widget_page.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent" android:layout_height="match_parent"
+              android:orientation="vertical" android:gravity="center_vertical">
+              <TextView android:id="@+id/w_l1" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                  android:textSize="11sp" android:textStyle="bold" />
+              <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:maxLines="1" android:ellipsize="end" android:textSize="19sp" android:textStyle="bold" />
+              <TextView android:id="@+id/w_room" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                  android:background="@drawable/w_chip" android:paddingLeft="9dp" android:paddingRight="9dp"
+                  android:paddingTop="1dp" android:paddingBottom="1dp" android:maxLines="1" android:textSize="11sp" />
+              <TextView android:id="@+id/w_time" android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:layout_marginTop="6dp" android:maxLines="1" android:textSize="24sp" android:textStyle="bold" />
+              <TextView android:id="@+id/w_when" android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:maxLines="1" android:ellipsize="end" android:textSize="14sp" android:textStyle="bold" />
+          </LinearLayout>
+          XML
+          cat > $R/layout/widget_item.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent" android:layout_height="wrap_content"
+              android:orientation="vertical" android:paddingBottom="7dp">
+              <TextView android:id="@+id/it_t" android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textStyle="bold" />
+              <TextView android:id="@+id/it_s" android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:maxLines="1" android:ellipsize="end" android:textSize="11sp" />
+          </LinearLayout>
+          XML
           cat > $R/layout/widget_next.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -78,30 +120,49 @@ jobs:
               <ImageView android:id="@+id/w_bgimg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
               <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
                   android:orientation="horizontal" android:padding="12dp">
-                  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
-                      android:layout_weight="1.15" android:orientation="vertical" android:gravity="center_vertical">
-                      <TextView android:id="@+id/w_l1" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                          android:text="Следующий урок" android:textSize="11sp" android:textStyle="bold" />
-                      <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-                          android:maxLines="1" android:ellipsize="end" android:textSize="19sp" android:textStyle="bold" />
-                      <TextView android:id="@+id/w_room" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                          android:background="@drawable/w_chip" android:paddingLeft="9dp" android:paddingRight="9dp"
-                          android:paddingTop="1dp" android:paddingBottom="1dp" android:maxLines="1" android:textSize="11sp" />
-                      <TextView android:id="@+id/w_time" android:layout_width="match_parent" android:layout_height="wrap_content"
-                          android:layout_marginTop="6dp" android:maxLines="1" android:textSize="26sp" android:textStyle="bold" />
-                      <TextView android:id="@+id/w_when" android:layout_width="match_parent" android:layout_height="wrap_content"
-                          android:maxLines="1" android:textSize="14sp" android:textStyle="bold" />
-                  </LinearLayout>
+                  <ViewFlipper android:id="@+id/w_flip" android:layout_width="0dp" android:layout_height="match_parent"
+                      android:layout_weight="1.15" android:inAnimation="@anim/w_in" android:outAnimation="@anim/w_out" />
                   <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
                       android:layout_weight="0.85" android:layout_marginLeft="10dp" android:orientation="vertical"
                       android:padding="10dp" android:background="@drawable/w_panel">
                       <TextView android:id="@+id/w_l2" android:layout_width="wrap_content" android:layout_height="wrap_content"
                           android:text="Дальше" android:textSize="11sp" android:textStyle="bold" />
-                      <TextView android:id="@+id/w_more" android:layout_width="match_parent" android:layout_height="wrap_content"
-                          android:layout_marginTop="3dp" android:maxLines="8" android:ellipsize="end" android:textSize="12sp" />
+                      <ListView android:id="@+id/w_list" android:layout_width="match_parent" android:layout_height="0dp"
+                          android:layout_weight="1" android:layout_marginTop="4dp" android:divider="@null"
+                          android:dividerHeight="0dp" android:scrollbars="none" />
                   </LinearLayout>
               </LinearLayout>
           </FrameLayout>
+          XML
+          cat > $R/layout/widget_preview.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent" android:layout_height="match_parent"
+              android:orientation="horizontal" android:padding="12dp" android:background="@drawable/w_bg">
+              <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+                  android:layout_weight="1.15" android:orientation="vertical" android:gravity="center_vertical">
+                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                      android:text="Следующий урок" android:textColor="#BBFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:text="Алгебра" android:textColor="#FFFFFFFF" android:textSize="19sp" android:textStyle="bold" />
+                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                      android:background="@drawable/w_chip" android:paddingLeft="9dp" android:paddingRight="9dp"
+                      android:text="каб. 3" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:layout_marginTop="6dp" android:text="8:30 – 9:10" android:textColor="#FFFFFFFF" android:textSize="24sp" android:textStyle="bold" />
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:text="Завтра" android:textColor="#FFFFE9A8" android:textSize="14sp" android:textStyle="bold" />
+              </LinearLayout>
+              <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+                  android:layout_weight="0.85" android:layout_marginLeft="10dp" android:orientation="vertical"
+                  android:padding="10dp" android:background="@drawable/w_panel">
+                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                      android:text="Дальше" android:textColor="#BBFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp" android:text="Геометрия&#10;9:20 · каб. 101&#10;Английский&#10;10:20 · каб. 407"
+                      android:textColor="#FFFFFFFF" android:textSize="12sp" />
+              </LinearLayout>
+          </LinearLayout>
           XML
           cat > $R/xml/widget_next_info.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
@@ -111,18 +172,51 @@ jobs:
               android:targetCellWidth="4" android:targetCellHeight="2"
               android:updatePeriodMillis="1800000"
               android:initialLayout="@layout/widget_next"
+              android:previewImage="@drawable/w_bg"
+              android:previewLayout="@layout/widget_preview"
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen" />
           XML
+          cat > $R/drawable/ic_bg_grad.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient android:startColor="#6A55FF" android:centerColor="#B042FF" android:endColor="#FF6F61" android:angle="315" />
+          </shape>
+          XML
+          cat > $R/drawable/ic_fg_cal.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFFFFF" android:pathData="M39,34h30a7,7 0 0 1 7,7v30a7,7 0 0 1 -7,7H39a7,7 0 0 1 -7,-7V41a7,7 0 0 1 7,-7z" />
+              <path android:fillColor="#5B47FF" android:pathData="M32,41a7,7 0 0 1 7,-7h30a7,7 0 0 1 7,7v6H32z" />
+              <path android:fillColor="#FFFFFF" android:pathData="M40.5,28h5v13h-5z" />
+              <path android:fillColor="#FFFFFF" android:pathData="M62.5,28h5v13h-5z" />
+              <path android:fillColor="#D5CFFF" android:pathData="M38,56h12v4H38z" />
+              <path android:fillColor="#D5CFFF" android:pathData="M38,64h12v4H38z" />
+              <path android:fillColor="#FF6F61" android:pathData="M58,58h10a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2H58a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2z" />
+          </vector>
+          XML
+          for N in ic_launcher ic_launcher_round; do
+          cat > $R/mipmap-anydpi-v26/$N.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_bg_grad" />
+              <foreground android:drawable="@drawable/ic_fg_cal" />
+              <monochrome android:drawable="@drawable/ic_fg_cal" />
+          </adaptive-icon>
+          XML
+          done
           cat > $D/NextWidget.java <<'JAVA'
           package com.raspisanie.app;
 
+          import android.app.AlarmManager;
           import android.app.PendingIntent;
           import android.appwidget.AppWidgetManager;
           import android.appwidget.AppWidgetProvider;
           import android.content.ComponentName;
           import android.content.Context;
           import android.content.Intent;
+          import android.content.SharedPreferences;
           import android.graphics.Bitmap;
           import android.graphics.Canvas;
           import android.graphics.Color;
@@ -130,8 +224,13 @@ jobs:
           import android.graphics.Paint;
           import android.graphics.RectF;
           import android.graphics.Shader;
+          import android.net.Uri;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.text.TextUtils;
+          import android.view.View;
           import android.widget.RemoteViews;
+          import androidx.core.graphics.ColorUtils;
           import java.util.ArrayList;
           import java.util.Calendar;
           import java.util.Collections;
@@ -140,7 +239,10 @@ jobs:
           import org.json.JSONObject;
 
           public class NextWidget extends AppWidgetProvider {
-              static final String[] WHEN = {"в воскресенье", "в понедельник", "во вторник", "в среду", "в четверг", "в пятницу", "в субботу"};
+              static final String TICK = "com.raspisanie.app.TICK";
+              static final String SEP = "\u0001";
+              static final String[] WHEN = {"В воскресенье", "В понедельник", "Во вторник", "В среду", "В четверг", "В пятницу", "В субботу"};
+              static final String[] PHR = {"На сегодня всё", "Уроки закончились", "Можно отдыхать", "Свободен до завтра", "Хорошо поработал, отдыхай", "Домой и отдыхать", "Занятия закончены", "Ура, уроки позади"};
 
               static long monday(Calendar c) {
                   Calendar x = (Calendar) c.clone();
@@ -148,61 +250,123 @@ jobs:
                   x.add(Calendar.DAY_OF_MONTH, -((x.get(Calendar.DAY_OF_WEEK) + 5) % 7));
                   return x.getTimeInMillis();
               }
-              static int mins(String t) { String[] p = t.split(":"); return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]); }
+              static long at(Calendar day, String t) {
+                  Calendar x = (Calendar) day.clone();
+                  String[] p = t.split(":");
+                  x.set(Calendar.HOUR_OF_DAY, Integer.parseInt(p[0])); x.set(Calendar.MINUTE, Integer.parseInt(p[1]));
+                  x.set(Calendar.SECOND, 0); x.set(Calendar.MILLISECOND, 0);
+                  return x.getTimeInMillis();
+              }
               static String fmt(String t) { return t.startsWith("0") ? t.substring(1) : t; }
+
+              static RemoteViews page(Context c, String[] s, int main, int sec, int whenC) {
+                  RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_page);
+                  v.setTextViewText(R.id.w_l1, s[0]);
+                  v.setTextViewText(R.id.w_title, s[1]);
+                  v.setTextViewText(R.id.w_room, s[2]);
+                  v.setViewVisibility(R.id.w_room, s[2].isEmpty() ? View.GONE : View.VISIBLE);
+                  v.setTextViewText(R.id.w_time, s[3]);
+                  v.setTextViewText(R.id.w_when, s[4]);
+                  v.setTextColor(R.id.w_l1, sec);
+                  v.setTextColor(R.id.w_title, main);
+                  v.setTextColor(R.id.w_room, main);
+                  v.setTextColor(R.id.w_time, main);
+                  v.setTextColor(R.id.w_when, whenC);
+                  return v;
+              }
+
+              static void schedule(Context c, long when) {
+                  try {
+                      AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+                      Intent i = new Intent(c, NextWidget.class);
+                      i.setAction(TICK);
+                      PendingIntent pi = PendingIntent.getBroadcast(c, 7, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      try {
+                          if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+                          else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+                      } catch (SecurityException e) {
+                          am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+                      }
+                  } catch (Exception e) { }
+              }
 
               static void render(Context c) {
                   AppWidgetManager m = AppWidgetManager.getInstance(c);
                   int[] ids = m.getAppWidgetIds(new ComponentName(c, NextWidget.class));
                   if (ids == null || ids.length == 0) return;
-                  String ac = "#7c5cff", ws = "gold"; int wo = 100; boolean gr = true; int[] gcs = null;
-                  String title = "Пока пусто", room = "", time = "", when = "Откройте приложение", more = "";
+                  SharedPreferences sp = c.getSharedPreferences("rasp", 0);
+                  String ac = "#7c5cff", ws = "gold";
+                  int wo = 100, wn = 4;
+                  boolean gr = true;
+                  int[] gcs = null;
+                  String[] st = {"Следующий урок", "Пока пусто", "", "", "Откройте приложение"};
+                  JSONArray more = new JSONArray();
+                  long nextAt = 0;
                   try {
-                      JSONObject o = new JSONObject(c.getSharedPreferences("rasp", 0).getString("data", "{}"));
+                      JSONObject o = new JSONObject(sp.getString("data", "{}"));
                       JSONArray ev = o.optJSONArray("ev");
-                      ac = o.optString("ac", ac); ws = o.optString("ws", ws); wo = o.optInt("wo", 100); gr = o.optBoolean("gr", true);
+                      ac = o.optString("ac", ac);
+                      ws = o.optString("ws", ws);
+                      wo = o.optInt("wo", 100);
+                      wn = Math.max(1, Math.min(4, o.optInt("wn", 4)));
+                      gr = o.optBoolean("gr", true);
                       JSONArray ga = o.optJSONArray("gc");
-                      if (ga != null && ga.length() >= 2) { gcs = new int[ga.length()]; for (int k = 0; k < ga.length(); k++) gcs[k] = Color.parseColor(ga.getString(k)); }
+                      if (ga != null && ga.length() >= 2) {
+                          gcs = new int[ga.length()];
+                          for (int k = 0; k < ga.length(); k++) gcs[k] = Color.parseColor(ga.getString(k));
+                      }
                       if (ev != null && ev.length() > 0) {
-                          long am = o.optLong("am"); int aw = o.optInt("aw", 1);
+                          long am0 = o.optLong("am");
+                          int aw = o.optInt("aw", 1);
                           Calendar now = Calendar.getInstance();
-                          int nm = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+                          long nowMs = now.getTimeInMillis();
                           List<String[]> found = new ArrayList<>();
-                          for (int d = 0; d < 28 && found.size() < 4; d++) {
+                          List<long[]> times = new ArrayList<>();
+                          for (int d = 0; d < 28 && found.size() < 9; d++) {
                               Calendar day = (Calendar) now.clone();
                               day.add(Calendar.DAY_OF_MONTH, d);
                               int dow = day.get(Calendar.DAY_OF_WEEK) - 1;
-                              long n = Math.round((monday(day) - am) / 604800000.0);
-                              int wk = (int) ((((aw - 1 + n) % 4) + 4) % 4) + 1;
+                              long n = Math.round((monday(day) - am0) / 604800000.0);
+                              int wk = (int) ((((aw - 1 + n) % wn) + wn) % wn) + 1;
                               List<JSONObject> list = new ArrayList<>();
                               for (int i = 0; i < ev.length(); i++) {
                                   JSONObject e = ev.getJSONObject(i);
                                   if (e.getInt("day") == dow && (e.getInt("week") == 0 || e.getInt("week") == wk)) list.add(e);
                               }
-                              Collections.sort(list, (a, b) -> a.optString("start").compareTo(b.optString("start")));
+                              Collections.sort(list, (x, y) -> x.optString("start").compareTo(y.optString("start")));
                               for (JSONObject e : list) {
-                                  if (d == 0 && mins(e.getString("start")) <= nm) continue;
-                                  String w = d == 0 ? "Сегодня" : d == 1 ? "Завтра" : WHEN[dow].substring(0, 1).toUpperCase() + WHEN[dow].substring(1);
-                                  found.add(new String[]{e.getString("title"), e.optString("room"), fmt(e.getString("start")) + " – " + fmt(e.getString("end")), w, fmt(e.getString("start"))});
+                                  long s0 = at(day, e.getString("start"));
+                                  long e0 = at(day, e.getString("end"));
+                                  if (e0 <= nowMs) continue;
+                                  String w = d == 0 ? "Сегодня" : d == 1 ? "Завтра" : WHEN[dow];
+                                  found.add(new String[]{e.getString("title"), e.optString("room"), fmt(e.getString("start")) + " – " + fmt(e.getString("end")), w, fmt(e.getString("start")), fmt(e.getString("end"))});
+                                  times.add(new long[]{s0, e0, d});
                               }
                           }
                           if (!found.isEmpty()) {
                               String[] f = found.get(0);
-                              title = f[0]; room = f[1]; time = f[2]; when = f[3];
-                              StringBuilder sb = new StringBuilder();
+                              long[] t0 = times.get(0);
+                              boolean today = t0[2] == 0;
+                              boolean on = today && t0[0] <= nowMs;
+                              if (today) {
+                                  st = new String[]{on ? "Сейчас идёт" : "Следующий урок", f[0], f[1], f[2], on ? "До " + f[5] : f[3]};
+                              } else {
+                                  st = new String[]{"Сегодня", PHR[now.get(Calendar.DAY_OF_YEAR) % PHR.length], "", f[2], f[3] + " · " + f[0]};
+                              }
                               for (int i = 1; i < found.size(); i++) {
                                   String[] g = found.get(i);
-                                  if (sb.length() > 0) sb.append("\n");
-                                  sb.append(g[0]).append("\n").append(g[4]);
-                                  if (!g[1].isEmpty()) sb.append(" · ").append(g[1]);
+                                  String sub = g[4] + (g[1].isEmpty() ? "" : " · " + g[1]) + (g[3].equals("Сегодня") ? "" : " · " + g[3]);
+                                  more.put(new JSONArray().put(g[0]).put(sub));
                               }
-                              more = sb.toString();
+                              long boundary = today ? (on ? t0[1] : t0[0]) : 0;
+                              Calendar mid = (Calendar) now.clone();
+                              mid.set(Calendar.HOUR_OF_DAY, 0); mid.set(Calendar.MINUTE, 0); mid.set(Calendar.SECOND, 5); mid.set(Calendar.MILLISECOND, 0);
+                              mid.add(Calendar.DAY_OF_MONTH, 1);
+                              nextAt = boundary > 0 ? Math.min(boundary, mid.getTimeInMillis()) : mid.getTimeInMillis();
                           }
                       }
                   } catch (Exception e) { }
-                  Intent i = new Intent(c, MainActivity.class);
-                  i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                  PendingIntent pi = PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
                   int c1, c2;
                   if (ws.equals("graphite")) { c1 = 0xFF3B3B49; c2 = 0xFF16161D; }
                   else if (ws.equals("light")) { c1 = 0xFFFFFFFF; c2 = 0xFFE8E4F6; }
@@ -210,45 +374,123 @@ jobs:
                   else {
                       float[] hv = new float[3];
                       Color.colorToHSV(Color.parseColor(ac), hv);
-                      hv[2] = Math.min(1f, hv[2] * .95f); c1 = Color.HSVToColor(hv);
-                      hv[0] = (hv[0] + 30) % 360; hv[2] *= .5f; c2 = Color.HSVToColor(hv);
+                      hv[2] = Math.min(1f, hv[2] * .95f);
+                      c1 = Color.HSVToColor(hv);
+                      hv[0] = (hv[0] + 30) % 360;
+                      hv[2] *= .5f;
+                      c2 = Color.HSVToColor(hv);
                   }
                   int[] cols = (gcs != null && ws.equals("accent")) ? gcs : new int[]{c1, c2};
                   if (!gr) cols = new int[]{cols[0], cols[0]};
                   double lsum = 0;
-                  for (int cc : cols) lsum += androidx.core.graphics.ColorUtils.calculateLuminance(cc);
+                  for (int cc : cols) lsum += ColorUtils.calculateLuminance(cc);
                   boolean light = lsum / cols.length > 0.45;
-                  int main = light ? 0xFF1B1830 : 0xFFFFFFFF, sec = light ? 0xAA1B1830 : 0xBBFFFFFF;
+                  int main = light ? 0xFF1B1830 : 0xFFFFFFFF;
+                  int sec = light ? 0xAA1B1830 : 0xBBFFFFFF;
                   int ac0 = Color.parseColor(ac);
-                  int whenC = light ? (androidx.core.graphics.ColorUtils.calculateLuminance(ac0) > 0.55 ? androidx.core.graphics.ColorUtils.blendARGB(ac0, 0xFF000000, 0.68f) : ac0) : androidx.core.graphics.ColorUtils.blendARGB(ac0, 0xFFFFFFFF, 0.55f);
-                  float d = c.getResources().getDisplayMetrics().density;
+                  int whenC = light ? (ColorUtils.calculateLuminance(ac0) > 0.55 ? ColorUtils.blendARGB(ac0, 0xFF000000, 0.68f) : ac0) : ColorUtils.blendARGB(ac0, 0xFFFFFFFF, 0.55f);
+
+                  String sig = TextUtils.join(SEP, st);
+                  String prevSig = sp.getString("last", null);
+                  String[] prev = prevSig == null ? null : prevSig.split(SEP, -1);
+                  boolean flip = prev != null && prev.length == 5 && !prevSig.equals(sig);
+                  sp.edit().putString("last", sig).putString("more", more.toString()).putInt("cm", main).putInt("cs", sec).apply();
+
+                  float dn = c.getResources().getDisplayMetrics().density;
+                  Intent li = new Intent(c, MainActivity.class);
+                  li.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                  PendingIntent pi = PendingIntent.getActivity(c, 0, li, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                   for (int id : ids) {
                       Bundle op = m.getAppWidgetOptions(id);
-                      int w = Math.max(200, (int) (op.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) * d));
-                      int h = Math.max(100, (int) (op.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) * d));
+                      int w = Math.max(200, (int) (op.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) * dn));
+                      int h = Math.max(100, (int) (op.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) * dn));
                       Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                       Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
                       pt.setShader(new LinearGradient(0, 0, w, h, cols, null, Shader.TileMode.CLAMP));
                       pt.setAlpha(Math.max(40, Math.min(100, wo)) * 255 / 100);
-                      new Canvas(bm).drawRoundRect(new RectF(0, 0, w, h), 26 * d, 26 * d, pt);
+                      new Canvas(bm).drawRoundRect(new RectF(0, 0, w, h), 26 * dn, 26 * dn, pt);
+
                       RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_next);
                       v.setImageViewBitmap(R.id.w_bgimg, bm);
-                      v.setTextColor(R.id.w_l1, sec); v.setTextColor(R.id.w_l2, sec); v.setTextColor(R.id.w_title, main);
-                      v.setTextColor(R.id.w_room, main); v.setTextColor(R.id.w_time, main); v.setTextColor(R.id.w_when, whenC); v.setTextColor(R.id.w_more, main);
-                      v.setTextViewText(R.id.w_title, title);
-                      v.setTextViewText(R.id.w_room, room);
-                      v.setViewVisibility(R.id.w_room, room.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
-                      v.setTextViewText(R.id.w_time, time);
-                      v.setTextViewText(R.id.w_when, when);
-                      v.setTextViewText(R.id.w_more, more);
+                      v.setTextColor(R.id.w_l2, sec);
+                      v.removeAllViews(R.id.w_flip);
+                      if (flip) {
+                          v.addView(R.id.w_flip, page(c, prev, main, sec, whenC));
+                          v.addView(R.id.w_flip, page(c, st, main, sec, whenC));
+                          v.setDisplayedChild(R.id.w_flip, 1);
+                      } else {
+                          v.addView(R.id.w_flip, page(c, st, main, sec, whenC));
+                      }
+                      Intent si = new Intent(c, ListSvc.class);
+                      si.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+                      si.setData(Uri.parse(si.toUri(Intent.URI_INTENT_SCHEME)));
+                      v.setRemoteAdapter(R.id.w_list, si);
                       v.setOnClickPendingIntent(R.id.widget_root, pi);
                       m.updateAppWidget(id, v);
+                      m.notifyAppWidgetViewDataChanged(id, R.id.w_list);
                   }
+                  if (nextAt > 0) schedule(c, nextAt);
               }
+
               @Override
               public void onUpdate(Context c, AppWidgetManager m, int[] ids) { render(c); }
+
               @Override
               public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { render(c); }
+
+              @Override
+              public void onReceive(Context c, Intent i) {
+                  super.onReceive(c, i);
+                  String a = i.getAction();
+                  if (TICK.equals(a) || Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_TIME_CHANGED.equals(a) || Intent.ACTION_TIMEZONE_CHANGED.equals(a)) render(c);
+              }
+          }
+          JAVA
+          cat > $D/ListSvc.java <<'JAVA'
+          package com.raspisanie.app;
+
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.widget.RemoteViews;
+          import android.widget.RemoteViewsService;
+          import org.json.JSONArray;
+
+          public class ListSvc extends RemoteViewsService {
+              @Override
+              public RemoteViewsFactory onGetViewFactory(Intent intent) { return new Factory(getApplicationContext()); }
+
+              static class Factory implements RemoteViewsFactory {
+                  final Context c;
+                  JSONArray a = new JSONArray();
+                  int cm = 0xFFFFFFFF, cs = 0xBBFFFFFF;
+                  Factory(Context c) { this.c = c; }
+                  void load() {
+                      SharedPreferences p = c.getSharedPreferences("rasp", 0);
+                      try { a = new JSONArray(p.getString("more", "[]")); } catch (Exception e) { a = new JSONArray(); }
+                      cm = p.getInt("cm", 0xFFFFFFFF);
+                      cs = p.getInt("cs", 0xBBFFFFFF);
+                  }
+                  @Override public void onCreate() { load(); }
+                  @Override public void onDataSetChanged() { load(); }
+                  @Override public void onDestroy() { }
+                  @Override public int getCount() { return a.length(); }
+                  @Override public RemoteViews getViewAt(int i) {
+                      RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_item);
+                      try {
+                          JSONArray x = a.getJSONArray(i);
+                          r.setTextViewText(R.id.it_t, x.getString(0));
+                          r.setTextViewText(R.id.it_s, x.getString(1));
+                      } catch (Exception e) { }
+                      r.setTextColor(R.id.it_t, cm);
+                      r.setTextColor(R.id.it_s, cs);
+                      return r;
+                  }
+                  @Override public RemoteViews getLoadingView() { return null; }
+                  @Override public int getViewTypeCount() { return 1; }
+                  @Override public long getItemId(int i) { return i; }
+                  @Override public boolean hasStableIds() { return false; }
+              }
           }
           JAVA
           cat > $D/WidgetPlugin.java <<'JAVA'
@@ -287,12 +529,23 @@ jobs:
           python3 - <<'PY'
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p, encoding='utf-8').read()
-          rec = ('\n <receiver android:name=".NextWidget" android:exported="true" android:label="Следующий урок">\n'
-                 ' <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>\n'
-                 ' <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next_info" />\n'
-                 ' </receiver>')
-          assert s.count('</application>') == 1
-          open(p, 'w', encoding='utf-8').write(s.replace('</application>', rec + '\n </application>'))
+          rec = ('\n        <receiver android:name=".NextWidget" android:exported="true" android:label="Следующий урок">\n'
+                 '            <intent-filter>\n'
+                 '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n'
+                 '                <action android:name="com.raspisanie.app.TICK" />\n'
+                 '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+                 '                <action android:name="android.intent.action.TIME_SET" />\n'
+                 '                <action android:name="android.intent.action.TIMEZONE_CHANGED" />\n'
+                 '            </intent-filter>\n'
+                 '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next_info" />\n'
+                 '        </receiver>\n'
+                 '        <service android:name=".ListSvc" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />')
+          perms = ('    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
+                   '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    ')
+          assert s.count('</application>') == 1 and s.count('<application') == 1
+          s = s.replace('</application>', rec + '\n    </application>')
+          s = s.replace('<application', perms + '<application', 1)
+          open(p, 'w', encoding='utf-8').write(s)
           PY
 
       - name: Sync web files
