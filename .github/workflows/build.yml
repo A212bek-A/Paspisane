@@ -49,6 +49,60 @@ jobs:
           R=android/app/src/main/res
           D=android/app/src/main/java/com/raspisanie/app
           mkdir -p $R/layout $R/xml $R/drawable $R/anim $R/mipmap-anydpi-v26
+          mkdir -p $R/drawable-nodpi
+          pip install pillow > /dev/null
+          python3 - <<'PYI'
+          from PIL import Image, ImageDraw, ImageFont
+          import os
+          OUT = 'android/app/src/main/res/drawable-nodpi/'
+          fb = None
+          for f in ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf']:
+              if os.path.exists(f):
+                  fb = f
+                  break
+          def font(n):
+              return ImageFont.truetype(fb, n) if fb else ImageFont.load_default()
+          def card(w, h, r):
+              g = Image.new('RGB', (w, h))
+              px = g.load()
+              a = (176, 124, 52)
+              b = (106, 69, 32)
+              for y in range(h):
+                  for x in range(w):
+                      t = (x / w + y / h) / 2
+                      px[x, y] = tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+              m = Image.new('L', (w, h), 0)
+              ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), r, fill=255)
+              o = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+              o.paste(g, (0, 0), m)
+              return o
+          WH = (255, 255, 255)
+          SO = (238, 226, 208)
+          GO = (255, 233, 168)
+          im = card(800, 360, 56)
+          d = ImageDraw.Draw(im)
+          d.text((40, 38), 'Следующий урок', font=font(24), fill=SO)
+          d.text((40, 76), 'Алгебра', font=font(48), fill=WH)
+          d.rounded_rectangle((40, 146, 168, 184), 19, fill=(150, 104, 52))
+          d.text((60, 152), 'каб. 3', font=font(22), fill=WH)
+          d.text((40, 206), '8:30 – 9:10', font=font(50), fill=WH)
+          d.text((40, 276), 'Завтра', font=font(30), fill=GO)
+          d.rounded_rectangle((470, 30, 770, 330), 36, fill=(160, 114, 62))
+          d.text((496, 50), 'Дальше', font=font(22), fill=SO)
+          d.text((496, 92), 'Геометрия', font=font(26), fill=WH)
+          d.text((496, 126), '9:20 · каб. 101', font=font(21), fill=SO)
+          d.text((496, 180), 'Английский', font=font(26), fill=WH)
+          d.text((496, 214), '10:20 · каб. 407', font=font(21), fill=SO)
+          d.text((496, 268), 'История', font=font(26), fill=WH)
+          im.save(OUT + 'w_prev_big.png')
+          sm = card(360, 360, 56)
+          d = ImageDraw.Draw(sm)
+          d.text((34, 60), 'Следующий урок', font=font(24), fill=SO)
+          d.text((34, 108), 'Алгебра', font=font(46), fill=WH)
+          d.text((34, 190), '8:30 – 9:10', font=font(44), fill=WH)
+          d.text((34, 262), 'Завтра', font=font(30), fill=GO)
+          sm.save(OUT + 'w_prev_mini.png')
+          PYI
           cat > $R/drawable/w_bg.xml <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
@@ -172,7 +226,7 @@ jobs:
               android:targetCellWidth="4" android:targetCellHeight="2"
               android:updatePeriodMillis="1800000"
               android:initialLayout="@layout/widget_next"
-              android:previewImage="@drawable/w_bg"
+              android:previewImage="@drawable/w_prev_big"
               android:previewLayout="@layout/widget_preview"
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen" />
@@ -210,6 +264,7 @@ jobs:
           package com.raspisanie.app;
 
           import android.app.AlarmManager;
+          import android.app.NotificationManager;
           import android.app.PendingIntent;
           import android.appwidget.AppWidgetManager;
           import android.appwidget.AppWidgetProvider;
@@ -219,7 +274,11 @@ jobs:
           import android.content.SharedPreferences;
           import android.graphics.Bitmap;
           import android.graphics.Canvas;
+          import android.graphics.BitmapFactory;
+          import android.graphics.BitmapShader;
           import android.graphics.Color;
+          import android.graphics.Matrix;
+          import android.util.Base64;
           import android.graphics.LinearGradient;
           import android.graphics.Paint;
           import android.graphics.RectF;
@@ -290,18 +349,67 @@ jobs:
                   } catch (Exception e) { }
               }
 
+              static Bitmap photoBg(SharedPreferences sp, int w, int h, float rad, int dim, int wo, int px, int py) {
+                  try {
+                      String b64 = sp.getString("bgimg", "");
+                      if (b64.isEmpty()) return null;
+                      byte[] by = Base64.decode(b64, Base64.DEFAULT);
+                      Bitmap src = BitmapFactory.decodeByteArray(by, 0, by.length);
+                      if (src == null) return null;
+                      float sc = Math.max((float) w / src.getWidth(), (float) h / src.getHeight());
+                      Matrix mx = new Matrix();
+                      mx.postScale(sc, sc);
+                      mx.postTranslate((w - src.getWidth() * sc) * Math.max(0, Math.min(100, px)) / 100f, (h - src.getHeight() * sc) * Math.max(0, Math.min(100, py)) / 100f);
+                      Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                      Canvas cv = new Canvas(out);
+                      Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                      BitmapShader sh = new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                      sh.setLocalMatrix(mx);
+                      p.setShader(sh);
+                      int op = Math.max(40, Math.min(100, wo));
+                      p.setAlpha(op * 255 / 100);
+                      RectF r = new RectF(0, 0, w, h);
+                      cv.drawRoundRect(r, rad, rad, p);
+                      Paint d = new Paint(Paint.ANTI_ALIAS_FLAG);
+                      d.setColor(Color.argb(Math.min(255, Math.max(0, dim) * 255 / 100 * op / 100), 0, 0, 0));
+                      cv.drawRoundRect(r, rad, rad, d);
+                      return out;
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              static void dnd(Context c, SharedPreferences sp, boolean enabled, boolean on) {
+                  try {
+                      NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm == null || !nm.isNotificationPolicyAccessGranted()) return;
+                      boolean set = sp.getBoolean("dnd_set", false);
+                      if (enabled && on && !set) {
+                          sp.edit().putInt("dnd_prev", nm.getCurrentInterruptionFilter()).putBoolean("dnd_set", true).apply();
+                          nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+                      } else if ((!enabled || !on) && set) {
+                          nm.setInterruptionFilter(sp.getInt("dnd_prev", NotificationManager.INTERRUPTION_FILTER_ALL));
+                          sp.edit().putBoolean("dnd_set", false).apply();
+                      }
+                  } catch (Exception e) { }
+              }
+
               static void render(Context c) {
                   AppWidgetManager m = AppWidgetManager.getInstance(c);
                   int[] ids = m.getAppWidgetIds(new ComponentName(c, NextWidget.class));
-                  if (ids == null || ids.length == 0) return;
+                  int[] mids = m.getAppWidgetIds(new ComponentName(c, MiniWidget.class));
+                  if ((ids == null || ids.length == 0) && (mids == null || mids.length == 0)) return;
+                  if (ids == null) ids = new int[0];
                   SharedPreferences sp = c.getSharedPreferences("rasp", 0);
                   String ac = "#7c5cff", ws = "gold";
-                  int wo = 100, wn = 4;
+                  int wo = 100, wn = 4, dim = 35, px = 50, py = 50;
                   boolean gr = true;
                   int[] gcs = null;
                   String[] st = {"Следующий урок", "Пока пусто", "", "", "Откройте приложение"};
                   JSONArray more = new JSONArray();
                   long nextAt = 0;
+                  boolean onNow = false, dndOn = false;
+                  JSONObject ovr = null;
                   try {
                       JSONObject o = new JSONObject(sp.getString("data", "{}"));
                       JSONArray ev = o.optJSONArray("ev");
@@ -310,6 +418,11 @@ jobs:
                       wo = o.optInt("wo", 100);
                       wn = Math.max(1, Math.min(4, o.optInt("wn", 4)));
                       gr = o.optBoolean("gr", true);
+                      dndOn = o.optBoolean("dn", false);
+                      dim = o.optInt("wd", 35);
+                      px = o.optInt("wx", 50);
+                      py = o.optInt("wy", 50);
+                      ovr = o.optJSONObject("ov");
                       JSONArray ga = o.optJSONArray("gc");
                       if (ga != null && ga.length() >= 2) {
                           gcs = new int[ga.length()];
@@ -335,11 +448,20 @@ jobs:
                               }
                               Collections.sort(list, (x, y) -> x.optString("start").compareTo(y.optString("start")));
                               for (JSONObject e : list) {
+                                  String ttl = e.getString("title"), rm = e.optString("room");
+                                  String dk = String.format(java.util.Locale.US, "%04d-%02d-%02d", day.get(Calendar.YEAR), day.get(Calendar.MONTH) + 1, day.get(Calendar.DAY_OF_MONTH));
+                                  JSONObject od = ovr == null ? null : ovr.optJSONObject(dk);
+                                  JSONObject ox = od == null ? null : od.optJSONObject(e.optString("id"));
+                                  if (ox != null) {
+                                      if ("c".equals(ox.optString("a"))) continue;
+                                      if (ox.optString("t").length() > 0) ttl = ox.optString("t");
+                                      rm = ox.optString("r", rm);
+                                  }
                                   long s0 = at(day, e.getString("start"));
                                   long e0 = at(day, e.getString("end"));
                                   if (e0 <= nowMs) continue;
                                   String w = d == 0 ? "Сегодня" : d == 1 ? "Завтра" : WHEN[dow];
-                                  found.add(new String[]{e.getString("title"), e.optString("room"), fmt(e.getString("start")) + " – " + fmt(e.getString("end")), w, fmt(e.getString("start")), fmt(e.getString("end"))});
+                                  found.add(new String[]{ttl, rm, fmt(e.getString("start")) + " – " + fmt(e.getString("end")), w, fmt(e.getString("start")), fmt(e.getString("end"))});
                                   times.add(new long[]{s0, e0, d});
                               }
                           }
@@ -348,6 +470,7 @@ jobs:
                               long[] t0 = times.get(0);
                               boolean today = t0[2] == 0;
                               boolean on = today && t0[0] <= nowMs;
+                              onNow = on;
                               if (today) {
                                   st = new String[]{on ? "Сейчас идёт" : "Следующий урок", f[0], f[1], f[2], on ? "До " + f[5] : f[3]};
                               } else {
@@ -384,7 +507,7 @@ jobs:
                   if (!gr) cols = new int[]{cols[0], cols[0]};
                   double lsum = 0;
                   for (int cc : cols) lsum += ColorUtils.calculateLuminance(cc);
-                  boolean light = lsum / cols.length > 0.45;
+                  boolean light = !ws.equals("photo") && lsum / cols.length > 0.45;
                   int main = light ? 0xFF1B1830 : 0xFFFFFFFF;
                   int sec = light ? 0xAA1B1830 : 0xBBFFFFFF;
                   int ac0 = Color.parseColor(ac);
@@ -394,7 +517,7 @@ jobs:
                   String prevSig = sp.getString("last", null);
                   String[] prev = prevSig == null ? null : prevSig.split(SEP, -1);
                   boolean flip = prev != null && prev.length == 5 && !prevSig.equals(sig);
-                  sp.edit().putString("last", sig).putString("more", more.toString()).putInt("cm", main).putInt("cs", sec).apply();
+                  sp.edit().putString("last", sig).putString("more", more.toString()).putInt("cm", main).putInt("cs", sec).putInt("cw", whenC).putString("cols", cols[0] + "," + cols[cols.length - 1]).putInt("wo", wo).apply();
 
                   float dn = c.getResources().getDisplayMetrics().density;
                   Intent li = new Intent(c, MainActivity.class);
@@ -409,6 +532,10 @@ jobs:
                       pt.setShader(new LinearGradient(0, 0, w, h, cols, null, Shader.TileMode.CLAMP));
                       pt.setAlpha(Math.max(40, Math.min(100, wo)) * 255 / 100);
                       new Canvas(bm).drawRoundRect(new RectF(0, 0, w, h), 26 * dn, 26 * dn, pt);
+                      if (ws.equals("photo")) {
+                          Bitmap pb = photoBg(sp, w, h, 26 * dn, dim, wo, px, py);
+                          if (pb != null) bm = pb;
+                      }
 
                       RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_next);
                       v.setImageViewBitmap(R.id.w_bgimg, bm);
@@ -429,6 +556,8 @@ jobs:
                       m.updateAppWidget(id, v);
                       m.notifyAppWidgetViewDataChanged(id, R.id.w_list);
                   }
+                  dnd(c, sp, dndOn, onNow);
+                  MiniWidget.draw(c);
                   if (nextAt > 0) schedule(c, nextAt);
               }
 
@@ -496,6 +625,9 @@ jobs:
           cat > $D/WidgetPlugin.java <<'JAVA'
           package com.raspisanie.app;
 
+          import android.app.NotificationManager;
+          import android.content.Context;
+          import android.content.Intent;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
@@ -507,6 +639,29 @@ jobs:
               @PluginMethod
               public void update(PluginCall call) {
                   getContext().getSharedPreferences("rasp", 0).edit().putString("data", call.getString("data", "{}")).apply();
+                  NextWidget.render(getContext());
+                  call.resolve(new JSObject());
+              }
+
+              @PluginMethod
+              public void dndStatus(PluginCall call) {
+                  NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+                  JSObject r = new JSObject();
+                  r.put("granted", nm != null && nm.isNotificationPolicyAccessGranted());
+                  call.resolve(r);
+              }
+
+              @PluginMethod
+              public void dndSettings(PluginCall call) {
+                  Intent i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                  i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  getContext().startActivity(i);
+                  call.resolve(new JSObject());
+              }
+
+              @PluginMethod
+              public void setBg(PluginCall call) {
+                  getContext().getSharedPreferences("rasp", 0).edit().putString("bgimg", call.getString("data", "")).apply();
                   NextWidget.render(getContext());
                   call.resolve(new JSObject());
               }
@@ -523,7 +678,107 @@ jobs:
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(WidgetPlugin.class);
                   super.onCreate(savedInstanceState);
+                  getBridge().getWebView().setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
               }
+          }
+          JAVA
+          cat > $R/layout/widget_mini.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/mw_root" android:layout_width="match_parent" android:layout_height="match_parent">
+              <ImageView android:id="@+id/mw_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
+              <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+                  android:orientation="vertical" android:gravity="center_vertical" android:padding="12dp">
+                  <TextView android:id="@+id/mw_l" android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:maxLines="1" android:textSize="11sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/mw_t" android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:maxLines="2" android:ellipsize="end" android:textSize="17sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/mw_time" android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp" android:maxLines="1" android:textSize="20sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/mw_when" android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textStyle="bold" />
+              </LinearLayout>
+          </FrameLayout>
+          XML
+          cat > $R/xml/widget_mini_info.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="110dp" android:minHeight="110dp"
+              android:minResizeWidth="110dp" android:minResizeHeight="70dp"
+              android:targetCellWidth="2" android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/widget_mini"
+              android:previewImage="@drawable/w_prev_mini"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          XML
+          cat > $D/MiniWidget.java <<'JAVA'
+          package com.raspisanie.app;
+
+          import android.app.PendingIntent;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.graphics.Bitmap;
+          import android.graphics.Canvas;
+          import android.graphics.LinearGradient;
+          import android.graphics.Paint;
+          import android.graphics.RectF;
+          import android.graphics.Shader;
+          import android.os.Bundle;
+          import android.widget.RemoteViews;
+
+          public class MiniWidget extends AppWidgetProvider {
+              static void draw(Context c) {
+                  AppWidgetManager m = AppWidgetManager.getInstance(c);
+                  int[] ids = m.getAppWidgetIds(new ComponentName(c, MiniWidget.class));
+                  if (ids == null || ids.length == 0) return;
+                  SharedPreferences sp = c.getSharedPreferences("rasp", 0);
+                  String sig = sp.getString("last", "");
+                  String[] s = sig.isEmpty() ? new String[]{"Урок", "Пока пусто", "", "", "Откройте приложение"} : sig.split("\u0001", -1);
+                  if (s.length < 5) return;
+                  int c1 = 0xFFB07C34, c2 = 0xFF6A4520;
+                  try {
+                      String[] cc = sp.getString("cols", "").split(",");
+                      if (cc.length == 2) { c1 = Integer.parseInt(cc[0]); c2 = Integer.parseInt(cc[1]); }
+                  } catch (Exception e) { }
+                  int main = sp.getInt("cm", 0xFFFFFFFF), sec = sp.getInt("cs", 0xBBFFFFFF), wc = sp.getInt("cw", 0xFFFFF0B3), wo = sp.getInt("wo", 100);
+                  float dn = c.getResources().getDisplayMetrics().density;
+                  Intent li = new Intent(c, MainActivity.class);
+                  li.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                  PendingIntent pi = PendingIntent.getActivity(c, 1, li, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                  for (int id : ids) {
+                      Bundle op = m.getAppWidgetOptions(id);
+                      int w = Math.max(200, (int) (op.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110) * dn));
+                      int h = Math.max(150, (int) (op.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) * dn));
+                      Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                      Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+                      pt.setShader(new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.CLAMP));
+                      pt.setAlpha(Math.max(40, Math.min(100, wo)) * 255 / 100);
+                      new Canvas(bm).drawRoundRect(new RectF(0, 0, w, h), 24 * dn, 24 * dn, pt);
+                      RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_mini);
+                      v.setImageViewBitmap(R.id.mw_bg, bm);
+                      v.setTextViewText(R.id.mw_l, s[0]);
+                      v.setTextViewText(R.id.mw_t, s[1]);
+                      v.setTextViewText(R.id.mw_time, s[3]);
+                      v.setTextViewText(R.id.mw_when, s[4]);
+                      v.setTextColor(R.id.mw_l, sec);
+                      v.setTextColor(R.id.mw_t, main);
+                      v.setTextColor(R.id.mw_time, main);
+                      v.setTextColor(R.id.mw_when, wc);
+                      v.setOnClickPendingIntent(R.id.mw_root, pi);
+                      m.updateAppWidget(id, v);
+                  }
+              }
+
+              @Override
+              public void onUpdate(Context c, AppWidgetManager m, int[] ids) { NextWidget.render(c); }
+
+              @Override
+              public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { draw(c); }
           }
           JAVA
           python3 - <<'PY'
@@ -539,9 +794,14 @@ jobs:
                  '            </intent-filter>\n'
                  '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next_info" />\n'
                  '        </receiver>\n'
+                 '        <receiver android:name=".MiniWidget" android:exported="true" android:label="Урок (маленький)">\n'
+                 '            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>\n'
+                 '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mini_info" />\n'
+                 '        </receiver>\n'
                  '        <service android:name=".ListSvc" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />')
           perms = ('    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
-                   '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    ')
+                   '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n'
+                   '    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />\n    ')
           assert s.count('</application>') == 1 and s.count('<application') == 1
           s = s.replace('</application>', rec + '\n    </application>')
           s = s.replace('<application', perms + '<application', 1)
